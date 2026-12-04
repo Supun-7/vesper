@@ -152,6 +152,10 @@ python -m scripts.sync_to_postgres          # pulls it into raw staging tables
 uvicorn app.main:app --reload
 ```
 
+The API exposes `GET /status` so the frontend (or an operations dashboard) can
+show the latest ERP sync result, any sync errors, and the number of canonical
+records available to the agents.
+
 ### 5. Run the frontend
 
 ```bash

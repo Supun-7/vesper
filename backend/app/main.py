@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from app.agents.query_agent import answer_question
 from app.agents.forecasting_agent import forecast_question
 from app.agents.orchestrator import route_question
+from app.services.status_service import get_data_status
 
 app = FastAPI(title="Vesper API", description="AI layer for legacy ERP systems")
 
@@ -30,6 +31,12 @@ class AskRequest(BaseModel):
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/status")
+def status():
+    """Operational status for the latest ERP data sync and canonical data."""
+    return get_data_status()
 
 
 @app.post("/ask")
