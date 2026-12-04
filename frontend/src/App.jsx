@@ -1,128 +1,37 @@
-import { useState, useRef, useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 const API_URL = 'http://localhost:8000'
+const pages = [['home', 'Home'], ['workspace', 'Workspace'], ['about', 'About'], ['contact', 'Contact']]
+const examples = ['Which products are low on stock?', 'What are the top 5 selling products?', 'Forecast demand for SEA-027 next month']
 
-function SourceRecords({ records }) {
-  const [open, setOpen] = useState(false)
-  if (!records || records.length === 0) return null
+const formatDate = (value) => value ? new Date(value).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Not synced yet'
+function Brand() { return <a className="brand" href="#home"><b>V</b><span>vesper</span></a> }
 
-  const columns = Object.keys(records[0])
-
-  return (
-    <div className="sources">
-      <button className="sources-toggle" onClick={() => setOpen(!open)}>
-        {open ? 'Hide' : 'Show'} {records.length} source record{records.length !== 1 ? 's' : ''}
-      </button>
-      {open && (
-        <div className="sources-table-wrap">
-          <table className="sources-table">
-            <thead>
-              <tr>{columns.map((c) => <th key={c}>{c}</th>)}</tr>
-            </thead>
-            <tbody>
-              {records.map((r, i) => (
-                <tr key={i}>
-                  {columns.map((c) => <td key={c}>{String(r[c] ?? '—')}</td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  )
+function Header({ page, go, menu, setMenu }) {
+  return <header><Brand /><button className="menu" onClick={() => setMenu(!menu)} aria-label="Toggle menu">☰</button><nav className={menu ? 'open' : ''}>{pages.map(([id, name]) => <a className={page === id ? 'active' : ''} href={`#${id}`} onClick={() => go(id)} key={id}>{name}</a>)}<a className="nav-cta" href="#workspace" onClick={() => go('workspace')}>Open assistant</a></nav></header>
 }
 
-function AnswerCard({ entry }) {
-  const routedLabel = entry.routed_to === 'forecasting' ? 'Forecasting Agent' : 'Query Agent'
-  const routedClass = entry.routed_to === 'forecasting' ? 'dot-forecast' : 'dot-query'
-
-  return (
-    <div className="entry">
-      <div className="entry-question">{entry.question}</div>
-      <div className="entry-meta">
-        <span className={`dot ${routedClass}`} />
-        <span>{routedLabel}</span>
-      </div>
-      <div className="entry-answer">{entry.answer}</div>
-      <SourceRecords records={entry.source_records} />
-    </div>
-  )
+function Home({ go }) {
+  return <><section className="hero"><div><p className="eyebrow">AI for established ERP systems</p><h1>Make your ERP data easier to believe in.</h1><p className="lead">Vesper connects to the systems you already use, cleans up messy business data, and turns it into answers your team can trace.</p><div className="actions"><button className="primary" onClick={() => go('workspace')}>Try the assistant</button><button onClick={() => go('about')}>How it works</button></div></div><div className="demo"><div className="demo-top"><i /> Vesper workspace <span>Live data</span></div><p className="demo-question">Which products are low on stock?</p><div className="demo-answer"><b>V</b><p>I found 8 products below the stock threshold. Staff Box has 0 units available, followed by Would Pack with 1.</p></div><small>Source: canonical product records · View evidence</small></div></section><section className="strip"><span>Built for data that needs context, not another black box.</span><div>Odoo today · ERP-neutral by design · Source-backed answers</div></section><section className="intro"><p className="eyebrow">The Vesper approach</p><h2>Start with the data. Keep the reasoning visible.</h2><p>Legacy ERPs are valuable systems of record, but their field names, structures, and reports are often hard to use. Vesper adds a clear AI layer without replacing the ERP underneath.</p></section><section className="cards"><article><small>01</small><h3>Connect without migration</h3><p>Bring selected operational data into a staging layer through an ERP connector. The product is currently demonstrated with Odoo.</p></article><article className="dark"><small>02</small><h3>Resolve data meaning</h3><p>A semantic mapping layer turns inconsistent legacy labels into a clean shared schema.</p></article><article><small>03</small><h3>Ask and verify</h3><p>Ask about inventory, sales, or demand. Each response includes the records used to produce it.</p></article></section><Cta go={go} /></>
 }
 
-export default function App() {
-  const [question, setQuestion] = useState('')
-  const [entries, setEntries] = useState([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState(null)
-  const bottomRef = useRef(null)
+function Cta({ go }) { return <section className="cta"><div><p className="eyebrow">Ready to explore</p><h2>See what your ERP can answer today.</h2></div><button className="light" onClick={() => go('workspace')}>Open workspace</button></section> }
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [entries, loading])
+function Status({ status, error }) { const state = error ? 'error' : status?.status || 'loading'; const label = error ? 'Data status unavailable' : status?.status === 'healthy' ? `Data updated ${formatDate(status.last_synced_at)}` : status?.status === 'error' ? 'Latest data sync needs attention' : 'Data has not been synced yet'; return <div className={`status ${state}`}><i />{label}{status?.canonical_row_counts && <small>{status.canonical_row_counts.products} products · {status.canonical_row_counts.transactions} transactions</small>}</div> }
+function Sources({ records }) { const [open, setOpen] = useState(false); if (!records?.length) return null; const columns = Object.keys(records[0]); return <div className="sources"><button onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'} {records.length} source record{records.length !== 1 ? 's' : ''}</button>{open && <div className="table"><table><thead><tr>{columns.map(c => <th key={c}>{c}</th>)}</tr></thead><tbody>{records.map((row, i) => <tr key={i}>{columns.map(c => <td key={c}>{String(row[c] ?? '—')}</td>)}</tr>)}</tbody></table></div>}</div> }
 
-  async function handleSubmit(e) {
-    e.preventDefault()
-    const q = question.trim()
-    if (!q || loading) return
-
-    setLoading(true)
-    setError(null)
-    setQuestion('')
-
-    try {
-      const res = await fetch(`${API_URL}/ask`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: q }),
-      })
-      if (!res.ok) throw new Error(`Server responded with ${res.status}`)
-      const data = await res.json()
-      setEntries((prev) => [...prev, data])
-    } catch (err) {
-      setError(`Couldn't reach Vesper's backend — is it running at ${API_URL}? (${err.message})`)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  return (
-    <div className="page">
-      <header className="header">
-        <h1>Vesper</h1>
-        <p className="tagline">AI Your ERP Data Can Actually Believe In</p>
-      </header>
-
-      <main className="conversation">
-        {entries.length === 0 && !loading && (
-          <div className="empty-state">
-            Ask something like <em>"which products are low on stock?"</em> or{' '}
-            <em>"forecast demand for SEA-027 next month"</em>.
-          </div>
-        )}
-
-        {entries.map((entry, i) => (
-          <AnswerCard key={i} entry={entry} />
-        ))}
-
-        {loading && <div className="loading">Thinking…</div>}
-        {error && <div className="error">{error}</div>}
-
-        <div ref={bottomRef} />
-      </main>
-
-      <form className="input-bar" onSubmit={handleSubmit}>
-        <input
-          type="text"
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Ask about your data…"
-          disabled={loading}
-        />
-        <button type="submit" disabled={loading || !question.trim()}>
-          Ask
-        </button>
-      </form>
-    </div>
-  )
+function Workspace() {
+  const [question, setQuestion] = useState(''); const [entries, setEntries] = useState([]); const [loading, setLoading] = useState(false); const [error, setError] = useState(null); const [status, setStatus] = useState(null); const [statusError, setStatusError] = useState(null); const bottom = useRef(null)
+  useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth' }) }, [entries, loading])
+  useEffect(() => { let active = true; const load = async () => { try { const res = await fetch(`${API_URL}/status`); if (!res.ok) throw new Error(); const data = await res.json(); if (active) { setStatus(data); setStatusError(null) } } catch { if (active) setStatusError('The backend is unavailable') } }; load(); const id = setInterval(load, 60000); return () => { active = false; clearInterval(id) } }, [])
+  async function ask(e) { e.preventDefault(); const q = question.trim(); if (!q || loading) return; setLoading(true); setError(null); setQuestion(''); try { const res = await fetch(`${API_URL}/ask`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q }) }); if (!res.ok) throw new Error(`Server responded with ${res.status}`); const answer = await res.json(); setEntries(old => [...old, answer]) } catch (err) { setError(`Couldn't reach Vesper's backend. (${err.message})`) } finally { setLoading(false) } }
+  return <section className="workspace"><div className="workspace-title"><div><p className="eyebrow">Workspace</p><h1>Ask your operational data.</h1><p>Answers are grounded in Vesper’s data layer and include the source records used.</p></div><Status status={status} error={statusError} /></div><div className="assistant"><aside><h3>Good questions to start with</h3>{examples.map(q => <button key={q} onClick={() => setQuestion(q)}>{q}</button>)}<p>◌ Vesper currently supports inventory, sales, and demand forecasting questions.</p></aside><div className="chat"><div className="chat-top"><span>Assistant</span><span>Evidence on</span></div>{!entries.length && !loading && <div className="empty"><b>V</b><h2>What would you like to know?</h2><p>Start with a stock, sales, or demand question.</p></div>}{entries.map((entry, i) => <article className="entry" key={i}><small>You · {entry.question}</small><em>{entry.routed_to === 'forecasting' ? 'Forecasting agent' : 'Query agent'}</em><p>{entry.answer}</p><Sources records={entry.source_records} /></article>)}{loading && <p className="loading">Vesper is checking the data…</p>}{error && <p className="error">{error}</p>}<div ref={bottom} /></div></div><form className="ask" onSubmit={ask}><input value={question} onChange={e => setQuestion(e.target.value)} placeholder="Ask about your data…" disabled={loading} /><button disabled={!question.trim() || loading}>Ask Vesper</button></form></section>
 }
+
+function About({ go }) { return <><section className="page-hero"><p className="eyebrow">About Vesper</p><h1>AI that works with the ERP you have.</h1><p>Vesper is an academic MVP exploring a more accessible path to AI-assisted ERP work for businesses using established and customized systems.</p></section><section className="split"><div><p className="eyebrow">Why it exists</p><h2>Modern ERP AI should not require a platform migration.</h2></div><div><p>Many organizations have years of valuable operational history locked inside an ERP that was not designed for natural-language access. Replacing that system solely to get AI tools can be costly and disruptive.</p><p>Vesper is designed as a separate layer: it connects through an ERP API, organizes data into a shared model, and gives users explainable answers without changing the underlying ERP.</p></div></section><section className="architecture"><p className="eyebrow">How it works</p><div><span>ERP system<small>Odoo today</small></span><b>→</b><span>Connector<small>API retrieval</small></span><b>→</b><span>Canonical data<small>Semantic mapping</small></span><b>→</b><span>Vesper agents<small>Answers + evidence</small></span></div></section><section className="values"><article><h3>Vendor-aware, not vendor-locked</h3><p>Agent logic is kept separate from the connector so future adapters can follow the same data contract.</p></article><article><h3>Explainability first</h3><p>Vesper returns the source records behind query and forecasting responses.</p></article><article><h3>Purposefully simple</h3><p>The MVP uses direct, debuggable functions and explicit routing.</p></article></section><Cta go={go} /></> }
+
+function Contact() { const [data, setData] = useState({ name: '', company: '', message: '' }); const [prepared, setPrepared] = useState(false); return <section className="contact"><div><p className="eyebrow">Contact</p><h1>Let’s talk about your ERP data.</h1><p>Use this form to prepare a short project brief. It is local to this prototype, so no information is sent or stored by Vesper.</p><ol><li><b>Current system</b>Tell us which ERP you use and how it is customized.</li><li><b>Business questions</b>Share the reports or decisions that take too much time today.</li><li><b>Data reality</b>Describe the fields, exports, or historic data that need interpretation.</li></ol></div><form onSubmit={e => { e.preventDefault(); setPrepared(true) }}><label>Name<input required value={data.name} onChange={e => setData({ ...data, name: e.target.value })} placeholder="Your name" /></label><label>Company or project<input required value={data.company} onChange={e => setData({ ...data, company: e.target.value })} placeholder="Organisation name" /></label><label>How can Vesper help?<textarea required rows="6" value={data.message} onChange={e => setData({ ...data, message: e.target.value })} placeholder="Tell us about your ERP, data, or goal." /></label><button className="primary">Prepare message</button>{prepared && <div className="notice">Your brief is ready to copy. Connect this form to your preferred inbox or CRM before using it for real enquiries.<pre>{`Name: ${data.name}\nProject: ${data.company}\n\n${data.message}`}</pre></div>}</form></section> }
+
+function Footer({ go }) { return <footer><div><Brand /><p>AI your ERP data can actually believe in.</p></div><nav>{pages.map(([id, name]) => <a href={`#${id}`} key={id} onClick={() => go(id)}>{name}</a>)}</nav><small>Academic MVP · Built for explainable ERP intelligence</small></footer> }
+
+export default function App() { const first = window.location.hash.slice(1); const [page, setPage] = useState(pages.some(([id]) => id === first) ? first : 'home'); const [menu, setMenu] = useState(false); useEffect(() => { const sync = () => { const next = window.location.hash.slice(1); if (pages.some(([id]) => id === next)) setPage(next) }; window.addEventListener('hashchange', sync); return () => window.removeEventListener('hashchange', sync) }, []); const go = id => { setPage(id); setMenu(false); window.location.hash = id; window.scrollTo({ top: 0, behavior: 'smooth' }) }; const view = page === 'workspace' ? <Workspace /> : page === 'about' ? <About go={go} /> : page === 'contact' ? <Contact /> : <Home go={go} />; return <div className="site"><Header page={page} go={go} menu={menu} setMenu={setMenu} /><main>{view}</main><Footer go={go} /></div> }
