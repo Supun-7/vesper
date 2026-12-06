@@ -8,3 +8,5 @@ pandas
 numpy
 Faker
 pydantic
+PyJWT
+pwdlib[argon2]

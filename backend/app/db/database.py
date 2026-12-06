@@ -99,6 +99,17 @@ CREATE TABLE IF NOT EXISTS sync_log (
     run_at TIMESTAMP DEFAULT now()
 );
 
+-- Application users are separate from ERP customers and employees. They only
+-- control access to Vesper itself.
+CREATE TABLE IF NOT EXISTS app_users (
+    id SERIAL PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    display_name TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('user', 'admin')),
+    created_at TIMESTAMP NOT NULL DEFAULT now()
+);
+
 -- Durable synchronization jobs. The API creates these records and a separate
 -- worker will claim and perform them in the next implementation step.
 CREATE TABLE IF NOT EXISTS sync_jobs (
