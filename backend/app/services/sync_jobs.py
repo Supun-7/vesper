@@ -49,7 +49,7 @@ def get_active_job():
     return _to_dict(row)
 
 
-def create_manual_sync_job():
+def create_manual_sync_job(requested_by: str):
     """Create a queued manual job, or return the existing active job.
 
     The partial unique index in the database is the final concurrency guard.
@@ -61,10 +61,10 @@ def create_manual_sync_job():
             row = conn.execute(
                 text("""
                     INSERT INTO sync_jobs (id, status, requested_by, message)
-                    VALUES (:id, 'queued', 'manual', 'Waiting for sync worker')
+                    VALUES (:id, 'queued', :requested_by, 'Waiting for sync worker')
                     RETURNING *
                 """),
-                {"id": job_id},
+                {"id": job_id, "requested_by": requested_by},
             ).mappings().one()
         return dict(row), True
     except IntegrityError:

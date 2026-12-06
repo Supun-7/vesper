@@ -1,20 +1,22 @@
 """Request and response models for Vesper authentication."""
 from typing import Literal
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, Field
 
 
 UserRole = Literal["user", "admin"]
 
 
 class LoginRequest(BaseModel):
-    email: EmailStr
-    password: str
+    # Local demo accounts intentionally use the non-deliverable .local domain.
+    # Email verification belongs in a future registration workflow.
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1)
 
 
 class AuthenticatedUser(BaseModel):
     id: int
-    email: EmailStr
+    email: str
     display_name: str
     role: UserRole
 
