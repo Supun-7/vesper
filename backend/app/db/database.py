@@ -98,6 +98,30 @@ CREATE TABLE IF NOT EXISTS sync_log (
     error TEXT,
     run_at TIMESTAMP DEFAULT now()
 );
+
+-- Durable synchronization jobs. The API creates these records and a separate
+-- worker will claim and perform them in the next implementation step.
+CREATE TABLE IF NOT EXISTS sync_jobs (
+    id VARCHAR(36) PRIMARY KEY,
+    status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'succeeded', 'failed')),
+    requested_by TEXT NOT NULL DEFAULT 'manual',
+    progress_current INTEGER NOT NULL DEFAULT 0 CHECK (progress_current >= 0),
+    progress_total INTEGER,
+    message TEXT,
+    error TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT now(),
+    started_at TIMESTAMP,
+    finished_at TIMESTAMP
+);
+
+-- There may only be one active synchronization job at a time. Completed jobs
+-- remain in the table as useful operational history.
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_sync_job
+    ON sync_jobs ((1))
+    WHERE status IN ('queued', 'running');
+
+CREATE INDEX IF NOT EXISTS sync_jobs_created_at_idx
+    ON sync_jobs (created_at DESC);
 """
 
 
