@@ -74,3 +74,58 @@ def create_manual_sync_job(requested_by: str):
         if active_job:
             return active_job, False
         raise
+
+
+def claim_next_queued_job():
+    """Atomically claim one queued job for a worker.
+
+    ``FOR UPDATE SKIP LOCKED`` means two worker processes can poll safely:
+    only one receives a particular job, while the other skips it.
+    """
+    with engine.begin() as conn:
+        row = conn.execute(
+            text("""
+                WITH next_job AS (
+                    SELECT id
+                    FROM sync_jobs
+                    WHERE status = 'queued'
+                    ORDER BY created_at ASC
+                    FOR UPDATE SKIP LOCKED
+                    LIMIT 1
+                )
+                UPDATE sync_jobs
+                SET status = 'running', started_at = now(), message = 'Worker is validating ERP data'
+                WHERE id = (SELECT id FROM next_job)
+                RETURNING *
+            """)
+        ).mappings().first()
+    return _to_dict(row)
+
+
+def mark_job_succeeded(job_id: str, message: str, progress_current: int, progress_total: int):
+    with engine.begin() as conn:
+        row = conn.execute(
+            text("""
+                UPDATE sync_jobs
+                SET status = 'succeeded', message = :message, progress_current = :current,
+                    progress_total = :total, finished_at = now(), error = NULL
+                WHERE id = :id AND status = 'running'
+                RETURNING *
+            """),
+            {"id": job_id, "message": message, "current": progress_current, "total": progress_total},
+        ).mappings().one_or_none()
+    return _to_dict(row)
+
+
+def mark_job_failed(job_id: str, error: str):
+    with engine.begin() as conn:
+        row = conn.execute(
+            text("""
+                UPDATE sync_jobs
+                SET status = 'failed', message = 'Sync failed', error = :error, finished_at = now()
+                WHERE id = :id AND status = 'running'
+                RETURNING *
+            """),
+            {"id": job_id, "error": error[:2000]},
+        ).mappings().one_or_none()
+    return _to_dict(row)

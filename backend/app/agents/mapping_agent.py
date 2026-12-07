@@ -42,7 +42,10 @@ CANONICAL_FIELDS = {
 # Rule-based dictionary: keyword substring -> canonical field, per entity.
 # These catch the "obvious" legacy abbreviations without needing an LLM call.
 RULE_KEYWORDS = {
-    "product": {"sku": "sku", "nm": "product_name", "cat": "category"},
+    "product": {
+        "prod": "product_name", "sku": "sku", "nm": "product_name",
+        "cat": "category", "unit": "unit_price", "stk": "stock_on_hand",
+    },
     "customer": {"nm": "customer_name", "eml": "email", "tel": "phone", "city": "city"},
     "vendor": {"nm": "vendor_name", "eml": "email", "tel": "phone", "city": "city"},
 }

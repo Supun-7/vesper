@@ -44,26 +44,32 @@ def start_building_version(sync_job_id: str, sync_type: str):
 def publish_version(version_id: int, record_summary: dict):
     """Atomically mark a version published and make it the active version."""
     with engine.begin() as conn:
-        row = conn.execute(
-            text("""
-                UPDATE data_versions
-                SET status = 'published', record_summary = CAST(:summary AS jsonb), published_at = now()
-                WHERE id = :version_id AND status = 'building'
-                RETURNING *
-            """),
-            {"version_id": version_id, "summary": json.dumps(record_summary)},
-        ).mappings().one_or_none()
-        if not row:
-            raise ValueError("Only a building data version can be published.")
-        conn.execute(
-            text("""
-                UPDATE active_data_version
-                SET version_id = :version_id, updated_at = now()
-                WHERE singleton = TRUE
-            """),
-            {"version_id": version_id},
-        )
+        row = publish_version_in_transaction(conn, version_id, record_summary)
     return dict(row)
+
+
+def publish_version_in_transaction(conn, version_id: int, record_summary: dict):
+    """Publish inside a caller-owned transaction with canonical-table writes."""
+    row = conn.execute(
+        text("""
+            UPDATE data_versions
+            SET status = 'published', record_summary = CAST(:summary AS jsonb), published_at = now()
+            WHERE id = :version_id AND status = 'building'
+            RETURNING *
+        """),
+        {"version_id": version_id, "summary": json.dumps(record_summary)},
+    ).mappings().one_or_none()
+    if not row:
+        raise ValueError("Only a building data version can be published.")
+    conn.execute(
+        text("""
+            UPDATE active_data_version
+            SET version_id = :version_id, updated_at = now()
+            WHERE singleton = TRUE
+        """),
+        {"version_id": version_id},
+    )
+    return row
 
 
 def fail_version(version_id: int, error: str):
