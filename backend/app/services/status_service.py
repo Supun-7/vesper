@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 from sqlalchemy import text
 
 from app.db.database import engine
+from app.services.data_versions import get_active_version
+from app.services.sync_jobs import get_active_job
 
 
 TRACKED_ENTITIES = ("products", "customers", "vendors", "sale_orders")
@@ -65,10 +67,16 @@ def get_data_status():
     has_never_synced = any(item["status"] == "not_synced" for item in syncs)
     overall_status = "error" if has_error else "not_synced" if has_never_synced else "healthy"
 
+    active_job = get_active_job()
+    active_version = get_active_version()
+
     return {
         "status": overall_status,
         "last_synced_at": last_synced_at,
         "syncs": syncs,
         "canonical_row_counts": counts,
+        "active_data_version": active_version,
+        "update_in_progress": bool(active_job),
+        "active_update": active_job,
         "checked_at": datetime.now(timezone.utc).isoformat(),
     }

@@ -125,6 +125,39 @@ CREATE TABLE IF NOT EXISTS sync_jobs (
     finished_at TIMESTAMP
 );
 
+-- Full jobs reconcile the ERP; delta jobs process one incoming ERP change.
+ALTER TABLE sync_jobs
+    ADD COLUMN IF NOT EXISTS sync_type TEXT NOT NULL DEFAULT 'full'
+        CHECK (sync_type IN ('full', 'delta'));
+ALTER TABLE sync_jobs
+    ADD COLUMN IF NOT EXISTS entity TEXT;
+ALTER TABLE sync_jobs
+    ADD COLUMN IF NOT EXISTS change_reference JSONB;
+
+-- A data version is assembled privately, then published atomically. Queries
+-- continue to use the last published version while a new one is building.
+CREATE TABLE IF NOT EXISTS data_versions (
+    id SERIAL PRIMARY KEY,
+    sync_job_id VARCHAR(36) REFERENCES sync_jobs(id),
+    sync_type TEXT NOT NULL CHECK (sync_type IN ('full', 'delta')),
+    status TEXT NOT NULL CHECK (status IN ('building', 'published', 'failed')),
+    record_summary JSONB NOT NULL DEFAULT '{}'::jsonb,
+    error TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT now(),
+    published_at TIMESTAMP
+);
+
+-- Singleton pointer to the currently safe version used by user queries.
+CREATE TABLE IF NOT EXISTS active_data_version (
+    singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
+    version_id INTEGER REFERENCES data_versions(id),
+    updated_at TIMESTAMP NOT NULL DEFAULT now()
+);
+
+INSERT INTO active_data_version (singleton, version_id)
+VALUES (TRUE, NULL)
+ON CONFLICT (singleton) DO NOTHING;
+
 -- There may only be one active synchronization job at a time. Completed jobs
 -- remain in the table as useful operational history.
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_sync_job
